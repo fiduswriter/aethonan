@@ -16,7 +16,7 @@
 > - **Embeddable library** — the package is exposed as an rlib with a public module-init entry point, so other Rust projects can embed Aethonan and register their own native routes; the embedding crate provides the cdylib, so changing a handler recompiles only the embedding crate, not Aethonan. The crate is published on [crates.io](https://crates.io/crates/aethonan) (`aethonan = { version = "=2.8", default-features = false }`); a `tls_listener` feature-compatible fork of `tls-listener` is published as [`aethonan-tls-listener`](https://crates.io/crates/aethonan-tls-listener).
 > - **Websockets over HTTP/2** — websocket upgrades negotiated via RFC 8441 (`--http 2`), in addition to Granian's HTTP/1.1 websockets.
 >
-> Everything else stays as close as possible to upstream Granian: we track upstream releases, keep the same feature set and CLI behaviour (with the product renamed: the CLI and Python package are `aethonan`, environment variables use the `AETHONAN_` prefix), and avoid unrelated changes so rebasing onto new upstream releases stays easy. Version numbers follow the upstream Granian version they are based on.
+> Everything else stays as close as possible to upstream Granian: we track upstream releases, keep the same feature set and CLI behaviour (with the product renamed: the CLI and Python package are `aethonan`, environment variables use the `AETHONAN_` prefix), and avoid unrelated changes so rebasing onto new upstream releases stays easy. Version numbers follow the upstream Granian version they are based on. Fork git tags are prefixed with `aethonan-` (for example `aethonan-v2.8.10`) so they never collide with upstream's `vX.Y.Z` tags when fetching.
 
 ---
 
