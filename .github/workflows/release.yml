@@ -39,7 +39,9 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        os: [ubuntu, macos]
+        # macOS release wheels are disabled on this fork (unreliable GitHub-hosted
+        # macOS runner provisioning; Linux and Windows are the server targets).
+        os: [ubuntu]
         target: [x86_64, aarch64]
         manylinux: [auto]
         allocator: [jemalloc]
@@ -98,20 +100,6 @@ jobs:
             target: armv7
             manylinux: musllinux_1_1
             allocator: mimalloc
-          - os: macos
-            target: x86_64
-            interpreter: 3.10 3.11 3.12 3.13 3.14 3.15 pypy3.11
-          - os: macos
-            target: x86_64
-            interpreter: 3.14t 3.15t
-            allocator: mimalloc
-          - os: macos
-            target: aarch64
-            interpreter: 3.10 3.11 3.12 3.13 3.14 3.15 pypy3.11
-          - os: macos
-            target: aarch64
-            interpreter: 3.14t 3.15t
-            allocator: mimalloc
           - os: windows
             target: x86_64
             interpreter: 3.10 3.11 3.12 3.13 3.14 3.14t 3.15 3.15t pypy3.11
@@ -126,10 +114,6 @@ jobs:
         if: matrix.target == 'aarch64' && matrix.os == 'ubuntu'
         run: |
           echo "JEMALLOC_SYS_WITH_LG_PAGE=16" >> $GITHUB_ENV
-      - name: Fix CFLAGS for mimalloc on MacOS
-        if: matrix.os == 'macos' && matrix.allocator == 'mimalloc'
-        run: |
-          echo "CFLAGS=-DMI_HAS_TLS_SLOT=0" >> $GITHUB_ENV
       - uses: pyo3/maturin-action@e83996d129638aa358a18fbd1dfb82f0b0fb5d3b # v1.51.0
         with:
           rust-toolchain: stable

@@ -58,50 +58,9 @@ jobs:
         source .venv/bin/activate
         make test
 
-  macos:
-    name: macos (${{ matrix.python-version }})
-    runs-on: macos-latest
-    permissions:
-      contents: read
-    strategy:
-      fail-fast: false
-      matrix:
-        allocator: [jemalloc]
-        python-version:
-        - '3.10'
-        - '3.11'
-        - '3.12'
-        - '3.13'
-        - '3.14'
-        - '3.15'
-        include:
-          - python-version: 3.14t
-            allocator: mimalloc
-          - python-version: 3.15t
-            allocator: mimalloc
-
-    env:
-      UV_PYTHON: ${{ matrix.python-version }}
-    steps:
-    - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-      with:
-        persist-credentials: false
-    - uses: astral-sh/setup-uv@1db35dd8eee11c5894872e0b383ae6c406cf738d # v10.4.0
-      with:
-        enable-cache: false
-    - name: Install
-      env:
-        UV_PYTHON: ${{ matrix.python-version }}
-        ALLOCATOR: ${{ matrix.allocator }}
-      run: |
-        uv python install "$UV_PYTHON"
-        uv venv .venv
-        uv sync --group all
-        uv run --no-sync maturin develop --uv --features "$ALLOCATOR"
-    - name: Test
-      run: |
-        source .venv/bin/activate
-        make test
+  # macOS CI is disabled on this fork: GitHub-hosted macOS runners repeatedly fail
+  # to acquire a runner ("not acquired by Runner of type hosted") and get cancelled.
+  # Linux and Windows CI cover server deployments.
 
   windows:
     runs-on: windows-latest
