@@ -12,7 +12,7 @@ crate-type = ["cdylib"]
 
 [dependencies]
 futures = "0.3"
-aethonan = { path = "../..", default-features = false }
+aethonan = { path = "../..", package = "aethonan", default-features = false }
 http-body-util = "0.1"
 log = "0.4"
 hyper = { version = "1.12", features = ["http1", "http2", "server"] }

@@ -54,19 +54,20 @@ and from pyo3-asyncio's task-locals model to `pyo3_async_runtimes` 0.30.
 ## Building
 
 Requirements: a Python 3.14 venv with `maturin`, plus the Python test dependencies
-(`pytest requests websocket-client websockets orjson jinja2 pydantic multipart multiprocess`;
+(`pytest requests websocket-client websockets orjson jinja2 pydantic multipart multiprocess watchdog`;
 `orjson` and `multiprocess` are runtime requirements of the vendored Robyn).
+
+Run these commands from the `examples/robyn` directory:
 
 ```bash
 python3.14 -m venv /tmp/robyn-venv
 /tmp/robyn-venv/bin/pip install maturin pytest requests websocket-client websockets \
-    orjson jinja2 pydantic multipart multiprocess
+    orjson jinja2 pydantic multipart multiprocess watchdog
 
 # Aethonan itself (Python package + stock _aethonan extension):
-/tmp/robyn-venv/bin/pip install /home/johannes/src/granian
+/tmp/robyn-venv/bin/pip install ../..
 
 # The ported Robyn core + vendored Python package:
-cd /home/johannes/src/granian/examples/robyn
 /tmp/robyn-venv/bin/maturin build -i python --out dist
 /tmp/robyn-venv/bin/pip install --force-reinstall dist/robyn_aethonan-*.whl
 
@@ -78,7 +79,7 @@ cd /home/johannes/src/granian/examples/robyn
 ## Running the tests
 
 ```bash
-cd /home/johannes/src/granian/examples/robyn
+# From examples/robyn:
 PYTHONPATH=$PWD /tmp/robyn-venv/bin/python -m pytest integration_tests/test_get_requests.py -q
 PYTHONPATH=$PWD /tmp/robyn-venv/bin/python -m pytest integration_tests -q   # the whole suite
 ```

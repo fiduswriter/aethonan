@@ -4,12 +4,12 @@
 VENV ?= /tmp/robyn-venv
 PYTHON := $(VENV)/bin/python
 MATURIN := $(VENV)/bin/maturin
-AETHONAN_CHECKOUT ?= /home/johannes/src/granian
+AETHONAN_CHECKOUT ?= $(abspath $(CURDIR)/../..)
 
 .PHONY: venv aethonan wheel install test
 
 venv:
-	$(PYTHON) -m pip install -U pip maturin pytest requests websocket-client websockets orjson jinja2 pydantic multipart multiprocess
+	$(PYTHON) -m pip install -U pip maturin pytest requests websocket-client websockets orjson jinja2 pydantic multipart multiprocess watchdog
 
 aethonan:
 	$(PYTHON) -m pip install $(AETHONAN_CHECKOUT)
