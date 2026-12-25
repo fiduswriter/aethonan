@@ -37,7 +37,7 @@ const EMPTY_STRING: String = String::new();
 static WS_SUBPROTO_HNAME: &str = "Sec-WebSocket-Protocol";
 
 struct ResponseBodyStream {
-    inner: mpsc::Receiver<body::Bytes>,
+    inner: mpsc::Receiver<Result<body::Bytes>>,
     closed: Arc<SetOnce<()>>,
 }
 
@@ -57,7 +57,7 @@ impl body::Body for ResponseBodyStream {
     ) -> Poll<Option<Result<body::Frame<Self::Data>, Self::Error>>> {
         self.inner
             .poll_recv(cx)
-            .map(|item| item.map(|data| Ok(body::Frame::data(data))))
+            .map(|item| item.map(|data| data.map(body::Frame::data)))
     }
 
     fn is_end_stream(&self) -> bool {
@@ -70,9 +70,9 @@ impl body::Body for ResponseBodyStream {
 }
 
 impl ResponseBodyStream {
-    fn new(notify: Arc<SetOnce<()>>) -> (mpsc::Sender<body::Bytes>, Self) {
+    fn new(notify: Arc<SetOnce<()>>) -> (mpsc::Sender<Result<body::Bytes>>, Self) {
         //: chan capacity 2 (the actual number we need for pipelining) * 2 to have some "margin"
-        let (body_tx, body_rx) = mpsc::channel::<body::Bytes>(4);
+        let (body_tx, body_rx) = mpsc::channel::<Result<body::Bytes>>(4);
         let slf = Self {
             inner: body_rx,
             closed: notify,
@@ -86,11 +86,11 @@ pub(crate) struct ASGIHTTPProtocol {
     rt: RuntimeRef,
     tx: Mutex<Option<oneshot::Sender<HTTPResponse>>>,
     disconnect_guard: Arc<SetOnce<()>>,
-    request_body: Arc<AsyncMutex<http_body_util::BodyStream<body::Incoming>>>,
+    request_body: Arc<AsyncMutex<Option<http_body_util::BodyStream<body::Incoming>>>>,
     response_started: atomic::AtomicBool,
     response_chunked: atomic::AtomicBool,
     response_intent: Mutex<Option<(u16, HeaderMap)>>,
-    body_tx: Mutex<Option<mpsc::Sender<body::Bytes>>>,
+    body_tx: Mutex<Option<mpsc::Sender<Result<body::Bytes>>>>,
     flow_rx_exhausted: Arc<atomic::AtomicBool>,
     flow_rx_closed: Arc<atomic::AtomicBool>,
     flow_tx_waiter: Arc<SetOnce<()>>,
@@ -108,7 +108,7 @@ impl ASGIHTTPProtocol {
             rt,
             tx: Mutex::new(Some(tx)),
             disconnect_guard,
-            request_body: Arc::new(AsyncMutex::new(http_body_util::BodyStream::new(body))),
+            request_body: Arc::new(AsyncMutex::new(Some(http_body_util::BodyStream::new(body)))),
             response_started: false.into(),
             response_chunked: false.into(),
             response_intent: Mutex::new(None),
@@ -135,12 +135,12 @@ impl ASGIHTTPProtocol {
     fn send_body<'p>(
         &self,
         py: Python<'p>,
-        tx: mpsc::Sender<body::Bytes>,
+        tx: mpsc::Sender<Result<body::Bytes>>,
         body: Box<[u8]>,
         close: bool,
     ) -> PyResult<Bound<'p, PyAny>> {
         let frame = body.into();
-        match tx.try_send(frame) {
+        match tx.try_send(Ok(frame)) {
             Ok(()) => {
                 if close {
                     _ = self.flow_tx_waiter.set(());
@@ -179,6 +179,12 @@ impl ASGIHTTPProtocol {
     }
 
     pub fn tx(&self) -> Option<oneshot::Sender<HTTPResponse>> {
+        _ = self.request_body.try_lock().map(|mut guard| guard.take());
+        if let Some(stream) = self.body_tx.lock().unwrap().take() {
+            self.rt.spawn(async move {
+                _ = stream.send(Err(anyhow::anyhow!("Closed with outstanding data"))).await;
+            });
+        }
         self.tx.lock().unwrap().take()
     }
 }
@@ -212,27 +218,32 @@ impl ASGIHTTPProtocol {
         let exhausted = self.flow_rx_exhausted.clone();
         let disconnected = self.flow_rx_closed.clone();
         future_into_py_futlike(self.rt.clone(), py, async move {
-            let mut bodym = body_ref.lock().await;
-            let body = &mut *bodym;
+            let mut guard_body = body_ref.lock().await;
             let mut more_body = false;
 
-            let chunk = tokio::select! {
-                biased;
-                frame = body.next() => match frame {
-                    Some(Ok(buf)) => {
-                        more_body = true;
-                        Some(buf.into_data().unwrap_or_default())
+            let chunk = match guard_body.as_mut() {
+                Some(body) => {
+                    tokio::select! {
+                        biased;
+                        frame = body.next() => match frame {
+                            Some(Ok(buf)) => {
+                                more_body = true;
+                                Some(buf.into_data().unwrap_or_default())
+                            }
+                            Some(Err(_)) => None,
+                            _ => Some(body::Bytes::new()),
+                        },
+                        () = guard_disconnect.wait() => {
+                            disconnected.store(true, atomic::Ordering::Release);
+                            None
+                        }
                     }
-                    Some(Err(_)) => None,
-                    _ => Some(body::Bytes::new()),
-                },
-                () = guard_disconnect.wait() => {
-                    disconnected.store(true, atomic::Ordering::Release);
-                    None
                 }
+                None => None,
             };
             if !more_body {
                 exhausted.store(true, atomic::Ordering::Release);
+                _ = guard_body.take();
             }
 
             match chunk {
@@ -415,6 +426,7 @@ pub(crate) struct ASGIWebsocketProtocol {
     init_tx: Arc<atomic::AtomicBool>,
     init_event: Arc<Notify>,
     closed: Arc<atomic::AtomicBool>,
+    abort_guard: Arc<SetOnce<()>>,
 }
 
 impl ASGIWebsocketProtocol {
@@ -438,6 +450,7 @@ impl ASGIWebsocketProtocol {
             init_tx: Arc::new(false.into()),
             init_event: Arc::new(Notify::new()),
             closed: Arc::new(false.into()),
+            abort_guard: Arc::new(SetOnce::new()),
         }
     }
 
@@ -551,12 +564,14 @@ impl ASGIWebsocketProtocol {
     #[inline(always)]
     fn close<'p>(&self, py: Python<'p>, frame: Option<wsframe::CloseFrame>) -> PyResult<Bound<'p, PyAny>> {
         let init_ev = self.init_event.clone();
+        let abort_ev = self.abort_guard.clone();
         let ws_rx = self.ws_rx.clone();
         let ws_tx = self.ws_tx.clone();
         self.closed.store(true, atomic::Ordering::Release);
 
         future_into_py_futlike(self.rt.clone(), py, async move {
             if let Some(tx) = ws_tx.lock().await.take() {
+                _ = abort_ev.set(());
                 WebsocketDetachedTransport::new(true, ws_rx.lock().await.take(), Some(tx), frame)
                     .close()
                     .await;
@@ -613,6 +628,7 @@ impl ASGIWebsocketProtocol {
         let accepted_ev = self.init_event.clone();
         let closed = self.closed.clone();
         let transport = self.ws_rx.clone();
+        let guard_abort = self.abort_guard.clone();
         let guard_disconnect = self.disconnect_guard.clone();
 
         future_into_py_futlike(self.rt.clone(), py, async move {
@@ -626,6 +642,7 @@ impl ASGIWebsocketProtocol {
                     biased;
                     recv = ws.next() => recv,
                     () = guard_disconnect.notified() => Some(Err(tokio_tungstenite::tungstenite::Error::ConnectionClosed)),
+                    () = guard_abort.wait() => Some(Err(tokio_tungstenite::tungstenite::Error::ConnectionClosed)),
                 } {
                     match recv {
                         Ok(Message::Ping(_) | Message::Pong(_)) => {}

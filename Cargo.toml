@@ -1,6 +1,6 @@
 [package]
 name = "aethonan"
-version = "2.8.5"
+version = "2.8.10"
 description = "A Rust HTTP server for Python applications (a fork of Granian with native routes and websockets over HTTP/2)"
 authors = ["Giovanni Barillari <g@baro.dev>"]
 license = "BSD-3-Clause"
@@ -40,10 +40,11 @@ encoding_rs = "=0.8"
 futures = "=0.3"
 futures-util = { version = "=0.3", default-features = false }
 http-body-util = { version = "=0.1" }
-hyper = { version = "=1.12", features = ["http1", "http2", "server"] }
+hyper = { version = "=1.13", features = ["http1", "http2", "server"] }
 hyper-util = { version = "=0.1", features = ["server-auto", "tokio"] }
 interprocess = { version = "=2.3.1", features = ["tokio"] }
 itertools = "0.15"
+libc = "=0.2"
 log = { version = "0.4", features = ["std"] }
 mimalloc = { version = "0.1.49", default-features = false, features = ["local_dynamic_tls"], optional = true }
 mime_guess = "=2.0"
@@ -55,7 +56,7 @@ pyo3 = { version = "=0.30", features = ["anyhow", "bytes", "extension-module", "
 rustls-pemfile = "2.2"
 serde = { version = "1.0.228", features = ["derive"] }
 socket2 = { version = "=0.6", features = ["all"] }
-sysinfo = "=0.39"
+sysinfo = "=0.40"
 tikv-jemallocator = { version = "=0.7", default-features = false, features = ["disable_initial_exec_tls"], optional = true }
 tls_listener = { package = "aethonan-tls-listener", version = "=0.11.2", features = ["rustls-ring", "rustls-tls12"] }
 tokio = { version = "1.51", features = ["full"] }
