@@ -1,3 +1,5 @@
+// Vendored third-party code: keep upstream internals without pedantic clippy/dead-code lints.
+#![allow(clippy::all, clippy::pedantic, dead_code)]
 // Inlined from pyo3-log 0.13.4 (https://github.com/vorner/pyo3-log),
 // Apache-2.0 OR MIT, © vorner, with the pyo3-pin relaxation from
 // https://github.com/gi0baro/pyo3-log branch relaxed-pyo3-pin.
