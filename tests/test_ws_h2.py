@@ -16,6 +16,7 @@ from h2.events import DataReceived, ResponseReceived, StreamEnded
 
 from aethonan.constants import HTTPModes
 
+
 OPCODE_TEXT = 0x1
 OPCODE_BINARY = 0x2
 OPCODE_CLOSE = 0x8

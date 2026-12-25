@@ -257,12 +257,7 @@ struct CacheNode {
 }
 
 impl CacheNode {
-    fn store_to_cache_recursive<'a, P>(
-        &self,
-        py: Python<'_>,
-        mut path: P,
-        entry: CacheEntry,
-    ) -> Arc<Self>
+    fn store_to_cache_recursive<'a, P>(&self, py: Python<'_>, mut path: P, entry: CacheEntry) -> Arc<Self>
     where
         P: Iterator<Item = &'a str>,
     {
@@ -343,11 +338,7 @@ impl Logger {
         let handle = self.reset_handle();
         let level = cmp::max(
             self.top_filter,
-            self.filters
-                .values()
-                .copied()
-                .max()
-                .unwrap_or(LevelFilter::Off),
+            self.filters.values().copied().max().unwrap_or(LevelFilter::Off),
         );
         log::set_boxed_logger(Box::new(self))?;
         log::set_max_level(level);
@@ -453,13 +444,7 @@ impl Logger {
             .map(|local| &local.logger);
         let (logger, cached) = match cached_logger {
             Some(cached) => (cached.bind(py).clone(), true),
-            None => (
-                self.logging
-                    .bind(py)
-                    .getattr("getLogger")?
-                    .call1((&target,))?,
-                false,
-            ),
+            None => (self.logging.bind(py).getattr("getLogger")?.call1((&target,))?, false),
         };
         // We need to check for this ourselves. For some reason, the logger.handle does not check
         // it. And besides, we can save ourselves few python calls if it's turned off.
@@ -538,9 +523,7 @@ impl Logger {
 
 impl Default for Logger {
     fn default() -> Self {
-        Python::attach(|py| {
-            Self::new(py, Caching::LoggersAndLevels).expect("Failed to initialize python logging")
-        })
+        Python::attach(|py| Self::new(py, Caching::LoggersAndLevels).expect("Failed to initialize python logging"))
     }
 }
 
@@ -564,12 +547,11 @@ impl Log for Logger {
                         let filter = match self.caching {
                             Caching::Nothing => unreachable!(),
                             Caching::Loggers => LevelFilter::max(),
-                            Caching::LoggersAndLevels => extract_max_level(logger.bind(py))
-                                .unwrap_or_else(|e| {
-                                    // See detailed NOTE below
-                                    e.restore(py);
-                                    LevelFilter::max()
-                                }),
+                            Caching::LoggersAndLevels => extract_max_level(logger.bind(py)).unwrap_or_else(|e| {
+                                // See detailed NOTE below
+                                e.restore(py);
+                                LevelFilter::max()
+                            }),
                         };
 
                         let entry = CacheEntry { filter, logger };
@@ -663,18 +645,9 @@ mod tests {
             .filter_target("hello_world::sub".to_owned(), LevelFilter::Trace);
         assert_eq!(logger.filter_for("hello_world"), LevelFilter::Debug);
         assert_eq!(logger.filter_for("hello_world::sub"), LevelFilter::Trace);
-        assert_eq!(
-            logger.filter_for("hello_world::sub::multi::level"),
-            LevelFilter::Trace
-        );
-        assert_eq!(
-            logger.filter_for("hello_world::another"),
-            LevelFilter::Debug
-        );
-        assert_eq!(
-            logger.filter_for("hello_world::another::level"),
-            LevelFilter::Debug
-        );
+        assert_eq!(logger.filter_for("hello_world::sub::multi::level"), LevelFilter::Trace);
+        assert_eq!(logger.filter_for("hello_world::another"), LevelFilter::Debug);
+        assert_eq!(logger.filter_for("hello_world::another::level"), LevelFilter::Debug);
         assert_eq!(logger.filter_for("other"), LevelFilter::Warn);
     }
 }
